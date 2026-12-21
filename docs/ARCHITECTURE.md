@@ -1,6 +1,6 @@
 # ENTRE NOUS — Architecture (Étape 1)
 
-Status: **proposal, waiting for Garden's OK on routes before any app code is written.**
+Status: **approved by Garden on 2026-12-21; stages 1–3 built, stage 4 code written (see README status table).**
 
 ## 1. Audit
 
@@ -12,7 +12,7 @@ There is no existing codebase for ENTRE NOUS: the project channel holds only the
 |---|---|---|
 | Web (desktop, tablet, phone) | Next.js 15 App Router, TypeScript, **static export** (`output: "export"`) | One codebase; static output can be hosted on Vercel **and** bundled inside the Android app. |
 | iOS | **PWA** (manifest + service worker), installed from Safari → "Sur l'écran d'accueil" | No Mac needed; iOS supports installable PWAs with standalone display. |
-| Android | **Capacitor 7** wrapping the same static build into a real APK/AAB | A genuine native app (own icon, splash, back button, deep links, haptics, share sheet) that works offline for content, without maintaining a second codebase. The PWA also installs on Android for anyone who prefers it. |
+| Android | **Capacitor 8** wrapping the same static build into a real APK/AAB | A genuine native app (own icon, splash, back button, deep links, haptics, share sheet) that works offline for content, without maintaining a second codebase. The PWA also installs on Android for anyone who prefers it. |
 
 Consequence of static export: **no server actions or API routes**. All data goes from the browser/app straight to Supabase, protected by Row Level Security (RLS) and a few `SECURITY DEFINER` Postgres functions (invites, account deletion). This is the safe pattern for Supabase and the only one that works inside a Capacitor bundle. The service-role key is never used by the app.
 
@@ -21,15 +21,15 @@ APK builds: Garden develops on Windows. The repo will include a GitHub Actions w
 ## 3. Stack
 
 - Next.js 15 (App Router) + React 19 + TypeScript (strict)
-- Tailwind CSS v4 + shadcn/ui (restyled to the ENTRE NOUS tokens) + lucide-react
+- Tailwind CSS v4 + small in-house components in `src/components/ui` (button, card, field, dialog, toast…) styled with the ENTRE NOUS tokens + lucide-react
 - Fonts: Playfair Display (headings), Inter (body), self-hosted via `next/font`
 - Supabase: Auth (email + password, reset by 6-digit email code so it works inside the Android app), Postgres, RLS, Realtime (Postgres Changes + Presence), Storage (private bucket for journal photos)
 - Zod (validation, shared between forms and data layer), React Hook Form
-- TanStack Query (cache, optimistic updates, refetch on reconnect)
-- Serwist (service worker / offline cache for the PWA)
-- PDF: `@react-pdf/renderer` client-side; JSON export client-side; print mode via print CSS
+- A small `useData` hook that reloads on any couple change (realtime or local), instead of a query library
+- A hand-written service worker (`public/sw.js`): cache-first for build assets, network-first for pages, never caches Supabase data
+- PDF: `jspdf` client-side (lazy-loaded); JSON export client-side; print mode via print CSS
 - Tests: Vitest (game engine, content checks, Zod), Playwright (mobile + desktop viewports), SQL tests for RLS against a local Supabase
-- Capacitor 7 + plugins: App (deep links + Android back button), Haptics, Share, SplashScreen, StatusBar, Preferences
+- Capacitor 8 + plugins: App (deep links + Android back button), Filesystem + Share (exports), SplashScreen, StatusBar
 
 ## 4. Folder layout
 
@@ -53,7 +53,7 @@ entre-nous/
       realtime/              session channel (changes + presence + reconciliation)
       validation/            Zod schemas
   supabase/
-    migrations/0001_init.sql schema, RLS, functions, realtime publication
+    migrations/20261221000000_init.sql schema, RLS, functions, realtime publication
     seed.sql                 GENERATED from src/content by scripts/generate-seed.ts
     tests/rls.test.sql
   scripts/
@@ -109,7 +109,7 @@ Mobile bottom nav shows 5 items (Accueil, Jouer, Catégories, Journal, Plus); "P
 
 ## 6. Data schema
 
-Full SQL with constraints, indexes, RLS and functions: `supabase/migrations/0001_init.sql`. Summary:
+Full SQL with constraints, indexes, RLS and functions: `supabase/migrations/20261221000000_init.sql`. Summary:
 
 **Reference data (read-only to every signed-in user, written only by migrations/seed)**
 - `categories` (id slug, name, description, icon, sort_order)
