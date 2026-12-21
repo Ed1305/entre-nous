@@ -1,36 +1,81 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# ENTRE NOUS
 
-## Getting Started
+*Deux cœurs, une histoire, mille découvertes.*
 
-First, run the development server:
+A French couples connection game: 120 questions in 6 categories, 30 challenges, 8 game modes,
+a private journal, shared future planning and **Two-Phone Mode** (each partner plays on their own phone, live).
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+- **Web + iOS**: installable PWA (Safari → Partager → « Sur l'écran d'accueil »).
+- **Android**: the same static build wrapped with Capacitor into a native APK.
+- **Backend**: Supabase (Auth, Postgres with Row Level Security, Storage, Realtime).
+
+Architecture, routes and schema: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
+## Status
+
+| Area | State |
+|---|---|
+| Content: 120 questions (6 × 20), 44 follow-ups, 30 challenges, no duplicates | Implemented, checked by `npm run check:content` on every build |
+| Game engine (8 modes, no repeats, alternating turns, soirée sizes, daily question) | Implemented, unit-tested |
+| All 20 routes and components, light + burgundy themes, mobile + desktop layouts | Implemented, build passes |
+| Demo storage (no backend): accounts, couple, invite, sessions, answers, favorites, journal + photos, challenges, projects, exports | Implemented, unit-tested (clearly labelled « Mode démo » on screen) |
+| Supabase adapter, migration (RLS, RPCs, storage policies, realtime), seed | Written; **not yet run against a real Supabase project** |
+| Two-Phone Mode over Supabase Realtime | Written; **not yet tested on two real phones** |
+| PDF / JSON export, print cards | Implemented |
+| Android project (Capacitor 8) + GitHub Action that builds the APK | Implemented; **APK not built yet** (needs the GitHub repo) |
+| Browser tests (Playwright) on mobile/desktop viewports | Pending: needs a deployed URL |
+
+## Run it locally (Windows PowerShell)
+
+```powershell
+npm install; npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000. Without Supabase variables the app runs in **Mode démo**:
+data stays in your browser. To try Two-Phone Mode in demo, open two tabs, create two accounts,
+and join with the invite code — the tabs sync live.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Connect Supabase
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+1. Create a project at supabase.com (free tier is enough for two people).
+2. Run the migration and the seed (SQL editor, in this order):
+   - `supabase/migrations/20261221000000_init.sql`
+   - `supabase/seed.sql` (regenerate with `npm run seed:generate` after editing `src/content`)
+3. Authentication → Email templates → **Reset password**: include `{{ .Token }}` so the e-mail carries the 6-digit code the app asks for.
+4. Authentication → URL configuration: set the Site URL to your deployed address.
+5. Copy `.env.example` to `.env.local` and fill in the URL and the **anon** key. Never use the service-role key in this app.
 
-## Learn More
+## Deploy (Vercel)
 
-To learn more about Next.js, take a look at the following resources:
+Import the repo in Vercel (framework: Next.js; the build is a static export in `out/`).
+Add `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `NEXT_PUBLIC_SITE_URL` as environment variables.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Android
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- **On GitHub**: add the two Supabase values as repository secrets and `NEXT_PUBLIC_SITE_URL` as a variable.
+  The *Android APK* workflow builds `app-debug.apk` on every push to `main` (Actions → run → Artifacts).
+- **Locally** (needs Android Studio):
 
-## Deploy on Vercel
+```powershell
+npm run android:sync; npm run android:open
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Invitation links also open the app through `entrenous://rejoindre?code=XXXXXXXX`.
+A signed release build for the Play Store is a separate step.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Scripts
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Development server |
+| `npm run build` | Content check + static export to `out/` |
+| `npm test` | Unit tests (game engine, demo repository, privacy rules) |
+| `npm run check:content` | Fails if counts are wrong or any question/challenge is duplicated |
+| `npm run seed:generate` | Writes `supabase/seed.sql` from `src/content` |
+| `npm run android:sync` | Builds and copies the web app into the Android project |
+
+## Privacy
+
+Answers and journal entries are **private by default**; the partner sees them only after « Partager ».
+This is enforced by Postgres Row Level Security, not only by the interface. Data is encrypted in transit (HTTPS);
+it is **not** end-to-end encrypted. Journal photos are re-encoded on the device (removing GPS data) and stored in a private bucket.
