@@ -19,7 +19,8 @@ Architecture, routes and schema: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 | Game engine (8 modes, no repeats, alternating turns, soirée sizes, daily question) | Implemented, unit-tested |
 | All 20 routes and components, light + burgundy themes, mobile + desktop layouts | Implemented, build passes |
 | Demo storage (no backend): accounts, couple, invite, sessions, answers, favorites, journal + photos, challenges, projects, exports | Implemented, unit-tested (clearly labelled « Mode démo » on screen) |
-| Supabase adapter, migration (RLS, RPCs, storage policies, realtime), seed | Written; **not yet run against a real Supabase project** |
+| Supabase project `entre-nous` (free, HR_System org): migrations, 120 questions + 30 challenges loaded and checksum-verified | Live |
+| Privacy and access control (RLS) | Tested on the live database with `supabase/tests/rls_check.sql` (all checks pass, test data rolled back) |
 | Two-Phone Mode over Supabase Realtime | Written; **not yet tested on two real phones** |
 | PDF / JSON export, print cards | Implemented |
 | Android project (Capacitor 8) + GitHub Action that builds the APK | Implemented; **APK not built yet** (needs the GitHub repo) |
@@ -41,6 +42,7 @@ and join with the invite code — the tabs sync live.
 2. Run the migration and the seed (SQL editor, in this order):
    - `supabase/migrations/20261221000000_init.sql`
    - `supabase/migrations/20261221000100_tighten_function_grants.sql`
+   - `supabase/migrations/20261221000200_fixes_from_live_test.sql`
    - `supabase/seed.sql` (regenerate with `npm run seed:generate` after editing `src/content`)
 3. Authentication → Email templates → **Reset password**: include `{{ .Token }}` so the e-mail carries the 6-digit code the app asks for.
 4. Authentication → URL configuration: set the Site URL to your deployed address.
