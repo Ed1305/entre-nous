@@ -40,6 +40,7 @@ and join with the invite code — the tabs sync live.
 1. Create a project at supabase.com (free tier is enough for two people).
 2. Run the migration and the seed (SQL editor, in this order):
    - `supabase/migrations/20261221000000_init.sql`
+   - `supabase/migrations/20261221000100_tighten_function_grants.sql`
    - `supabase/seed.sql` (regenerate with `npm run seed:generate` after editing `src/content`)
 3. Authentication → Email templates → **Reset password**: include `{{ .Token }}` so the e-mail carries the 6-digit code the app asks for.
 4. Authentication → URL configuration: set the Site URL to your deployed address.
@@ -52,7 +53,7 @@ Add `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `NEXT_PUBLIC
 
 ## Android
 
-- **On GitHub**: add the two Supabase values as repository secrets and `NEXT_PUBLIC_SITE_URL` as a variable.
+- **On GitHub**: the build reads the public Supabase URL, anon key and site address from `.env.production`.
   The *Android APK* workflow builds `app-debug.apk` on every push to `main` (Actions → run → Artifacts).
 - **Locally** (needs Android Studio):
 

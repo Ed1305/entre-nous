@@ -172,11 +172,35 @@ export class SupabaseRepository implements Repository {
     fail((await this.sb.rpc("accept_invite", { p_code: code })).error);
     this.coupleCache = null;
   }
+  /** Storage objects can't be deleted from SQL, so photos go first through the Storage API. */
+  private async removeCouplePhotos() {
+    const coupleId = await this.coupleId().catch(() => null);
+    if (!coupleId) return;
+    const bucket = this.sb.storage.from("journal-photos");
+    const { data: entries } = await bucket.list(coupleId, { limit: 1000 });
+    for (const dir of entries ?? []) {
+      const { data: files } = await bucket.list(`${coupleId}/${dir.name}`, { limit: 100 });
+      const paths = (files ?? []).map((f) => `${coupleId}/${dir.name}/${f.name}`);
+      if (paths.length) await bucket.remove(paths);
+    }
+  }
   async deleteCoupleSpace(confirm: string) {
+    if (confirm !== "SUPPRIMER") throw new Error(MESSAGES.confirmation_required);
+    await this.removeCouplePhotos();
     fail((await this.sb.rpc("delete_couple_space", { p_confirm: confirm })).error);
     this.coupleCache = null;
   }
   async deleteMyAccount(confirm: string) {
+    if (confirm !== "SUPPRIMER") throw new Error(MESSAGES.confirmation_required);
+    const c = await this.getMyCouple();
+    const me = await this.uid();
+    if (c?.partnerOneId === me) await this.removeCouplePhotos();
+    else {
+      // Leaving a space: remove my own journal photos only.
+      const { data } = await this.sb.from("journal_entries").select("photo_path").eq("author_id", me).not("photo_path", "is", null);
+      const paths = (data ?? []).map((r) => r.photo_path as string);
+      if (paths.length) await this.sb.storage.from("journal-photos").remove(paths);
+    }
     fail((await this.sb.rpc("delete_my_account", { p_confirm: confirm })).error);
     this.coupleCache = null;
     await this.sb.auth.signOut({ scope: "local" });

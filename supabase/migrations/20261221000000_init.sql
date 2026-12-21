@@ -1,5 +1,5 @@
--- ENTRE NOUS — initial schema (Étape 1 draft)
--- Postgres 15 / Supabase. Reference content (categories, questions, follow-ups,
+-- ENTRE NOUS — initial schema
+-- Postgres 15+ / Supabase. Reference content (categories, questions, follow-ups,
 -- challenges) is inserted by supabase/seed.sql, generated from src/content.
 
 create extension if not exists pgcrypto;
@@ -219,13 +219,13 @@ create table public.shared_projects (
 create index shared_projects_couple_idx on public.shared_projects(couple_id, status);
 
 -- updated_at triggers
-create or replace function public.touch_updated_at() returns trigger language plpgsql as $$
+create or replace function public.touch_updated_at() returns trigger language plpgsql set search_path = public as $$
 begin new.updated_at = now(); return new; end $$;
 create trigger t_answers_touch  before update on public.answers         for each row execute function public.touch_updated_at();
 create trigger t_journal_touch  before update on public.journal_entries for each row execute function public.touch_updated_at();
 create trigger t_projects_touch before update on public.shared_projects for each row execute function public.touch_updated_at();
 -- Every change to a session bumps its version, so phones can ignore out-of-order realtime events.
-create or replace function public.touch_session() returns trigger language plpgsql as $$
+create or replace function public.touch_session() returns trigger language plpgsql set search_path = public as $$
 begin new.updated_at = now(); new.version = old.version + 1; return new; end $$;
 create trigger t_sessions_touch before update on public.game_sessions   for each row execute function public.touch_session();
 
@@ -415,7 +415,7 @@ declare cid uuid := public.my_couple_id();
 begin
   if cid is null then raise exception 'no_couple'; end if;
   if p_confirm <> 'SUPPRIMER' then raise exception 'confirmation_required'; end if;
-  delete from storage.objects where bucket_id = 'journal-photos' and name like cid::text || '/%';
+  -- Journal photos are removed by the app through the Storage API before this call.
   delete from public.couples where id = cid;
 end $$;
 
@@ -427,8 +427,7 @@ begin
   if p_confirm <> 'SUPPRIMER' then raise exception 'confirmation_required'; end if;
   -- If I created the space, it goes with me; if I joined, I simply leave it.
   if cid is not null and (select partner_one_id from public.couples where id = cid) = auth.uid() then
-    delete from storage.objects where bucket_id = 'journal-photos' and name like cid::text || '/%';
-    delete from public.couples where id = cid;
+    delete from public.couples where id = cid;  -- photos removed by the app beforehand
   end if;
   delete from auth.users where id = auth.uid();   -- cascades to profiles, answers, journal
 end $$;
