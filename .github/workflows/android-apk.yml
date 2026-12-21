@@ -12,7 +12,7 @@ jobs:
         with: { node-version: 22, cache: npm }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
-      - uses: android-actions/setup-android@v3
+      # GitHub's ubuntu runner already ships the Android SDK (ANDROID_HOME is set).
       - run: npm ci
       - name: Build web app
         run: npm run build
