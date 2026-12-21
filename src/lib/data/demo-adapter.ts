@@ -155,15 +155,22 @@ export class DemoRepository implements Repository {
     sessionStorage.removeItem(USER_KEY);
     listeners.forEach((l) => l({ kind: "auth" }));
   }
-  async requestPasswordReset() {
-    // Demo: no e-mail is sent; the code is always 000000.
+  async requestPasswordReset(email: string) {
+    // Demo: no e-mail is sent; the reset form opens directly for an existing account.
+    const acc = load().accounts.find((a) => a.email === email.trim().toLowerCase());
+    if (acc) sessionStorage.setItem("entre-nous-demo-recovery", acc.id);
   }
-  async resetPasswordWithCode(email: string, code: string, newPassword: string) {
+  async isPasswordRecovery() {
+    return typeof window !== "undefined" && Boolean(sessionStorage.getItem("entre-nous-demo-recovery"));
+  }
+  async completePasswordReset(newPassword: string) {
+    const id = sessionStorage.getItem("entre-nous-demo-recovery");
     const db = load();
-    const acc = db.accounts.find((a) => a.email === email.trim().toLowerCase());
-    if (!acc || code !== "000000") throw new Error("Code invalide.");
+    const acc = db.accounts.find((a) => a.id === id);
+    if (!acc) throw new Error("Ce lien a expiré. Demandez-en un nouveau.");
     acc.passwordHash = await hash(newPassword);
     save(db);
+    sessionStorage.removeItem("entre-nous-demo-recovery");
   }
 
   // ── profile and couple ──

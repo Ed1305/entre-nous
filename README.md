@@ -44,8 +44,11 @@ and join with the invite code — the tabs sync live.
    - `supabase/migrations/20261221000100_tighten_function_grants.sql`
    - `supabase/migrations/20261221000200_fixes_from_live_test.sql`
    - `supabase/seed.sql` (regenerate with `npm run seed:generate` after editing `src/content`)
-3. Authentication → Email templates → **Reset password**: include `{{ .Token }}` so the e-mail carries the 6-digit code the app asks for.
-4. Authentication → URL configuration: set the Site URL to your deployed address.
+3. Authentication → URL Configuration: set the Site URL to your deployed address and add `<site>/**` to Redirect URLs.
+   Password reset uses Supabase's **default** e-mail (a link back to `/mot-de-passe/`), so no template edit is needed.
+4. E-mail delivery: Supabase's built-in sender only mails **members of the Supabase organization** and only a few messages per hour.
+   Either set up custom SMTP (Authentication → Emails → SMTP, e.g. Resend's free plan) or turn off **Confirm email**
+   (Authentication → Sign In / Providers → Email) so your partner can sign up without receiving an e-mail.
 5. Copy `.env.example` to `.env.local` and fill in the URL and the **anon** key. Never use the service-role key in this app.
 
 ## Deploy (Vercel)

@@ -42,10 +42,17 @@ const toProject = (r: Row): SharedProject => ({
   assignedPartner: r.assigned_partner, status: r.status, notes: r.notes, createdAt: r.created_at, updatedAt: r.updated_at,
 });
 
+/** Public address of the site (inside the Android app the origin is https://localhost). */
+const siteUrl = () => (process.env.NEXT_PUBLIC_SITE_URL || window.location.origin).replace(/\/$/, "");
+
 const MESSAGES: Record<string, string> = {
   "Invalid login credentials": "E-mail ou mot de passe incorrect.",
   "User already registered": "Un compte existe déjà avec cet e-mail.",
   "Email not confirmed": "Confirmez d'abord votre e-mail grâce au lien reçu.",
+  "Email address not authorized": "Cette adresse ne peut pas recevoir d'e-mail pour l'instant (envoi limité). Contactez l'administrateur de l'application.",
+  "For security purposes": "Patientez une minute avant de redemander un e-mail.",
+  "rate limit": "Trop d'e-mails envoyés. Réessayez dans une heure.",
+  "New password should be different": "Choisissez un mot de passe différent de l'ancien.",
   already_in_couple: "Vous faites déjà partie d'un espace couple.",
   invalid_or_expired_code: "Ce code est invalide ou a expiré.",
   couple_full: "Cet espace a déjà deux partenaires.",
@@ -66,10 +73,18 @@ export class SupabaseRepository implements Repository {
   readonly kind = "supabase" as const;
   private sb: SupabaseClient;
   private coupleCache: Couple | null = null;
+  private recovery = false;
+  private recoveryPending = false;
 
   constructor(url: string, anonKey: string) {
+    // Read before supabase-js consumes the URL: a reset link lands with "type=recovery".
+    if (typeof window !== "undefined") this.recoveryPending = /type=recovery/.test(window.location.hash + window.location.search);
+    // Implicit flow: e-mail links also work when opened in another browser or the mail app.
     this.sb = createClient(url, anonKey, {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "pkce" },
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "implicit" },
+    });
+    this.sb.auth.onAuthStateChange((event) => {
+      if (event === "PASSWORD_RECOVERY") this.recovery = true;
     });
   }
 
@@ -102,7 +117,7 @@ export class SupabaseRepository implements Repository {
   async signUp(email: string, password: string, displayName: string) {
     const { data, error } = await this.sb.auth.signUp({
       email: email.trim(), password,
-      options: { data: { display_name: displayName.trim() }, emailRedirectTo: `${location.origin}/connexion/` },
+      options: { data: { display_name: displayName.trim() }, emailRedirectTo: `${siteUrl()}/connexion/` },
     });
     fail(error);
     return { needsConfirmation: !data.session };
@@ -116,12 +131,22 @@ export class SupabaseRepository implements Repository {
     fail((await this.sb.auth.signOut()).error);
   }
   async requestPasswordReset(email: string) {
-    // The "Reset password" e-mail template must contain {{ .Token }} (see README).
-    fail((await this.sb.auth.resetPasswordForEmail(email.trim())).error);
+    // Uses Supabase's default "Reset password" e-mail: its link signs the user in temporarily
+    // and comes back to /mot-de-passe/, where the new password is chosen.
+    fail((await this.sb.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${siteUrl()}/mot-de-passe/` })).error);
   }
-  async resetPasswordWithCode(email: string, code: string, newPassword: string) {
-    fail((await this.sb.auth.verifyOtp({ email: email.trim(), token: code.trim(), type: "recovery" })).error);
+  async isPasswordRecovery() {
+    if (this.recovery) return true;
+    // The link's tokens may still be being processed; wait briefly for the PASSWORD_RECOVERY event.
+    if (!this.recoveryPending) return false;
+    await new Promise((r) => setTimeout(r, 1500));
+    return this.recovery;
+  }
+  async completePasswordReset(newPassword: string) {
+    const { data } = await this.sb.auth.getSession();
+    if (!data.session) throw new Error("Ce lien a expiré. Demandez-en un nouveau.");
     fail((await this.sb.auth.updateUser({ password: newPassword })).error);
+    this.recovery = false;
     await this.sb.auth.signOut();
   }
 

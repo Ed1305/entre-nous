@@ -113,6 +113,19 @@ describe("demo repository (two tabs = two phones)", () => {
     expect(await repo.getMyCouple()).toBeNull();
   });
 
+  it("resets a password and accepts only the new one", async () => {
+    asTab(tabA);
+    await repo.signUp("reset@example.com", "ancien-mdp-1", "R");
+    await repo.signOut();
+    await repo.requestPasswordReset("reset@example.com");
+    expect(await repo.isPasswordRecovery()).toBe(true);
+    await repo.completePasswordReset("nouveau-mdp-2");
+    expect(await repo.isPasswordRecovery()).toBe(false);
+    await expect(repo.signIn("reset@example.com", "ancien-mdp-1")).rejects.toThrow();
+    await repo.signIn("reset@example.com", "nouveau-mdp-2");
+    expect((await repo.getUser())?.email).toBe("reset@example.com");
+  });
+
   it("refuses data access without an account", async () => {
     asTab(new MemStorage());
     await expect(repo.listSessions()).rejects.toThrow();

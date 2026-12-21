@@ -20,8 +20,12 @@ export interface Repository {
   signUp(email: string, password: string, displayName: string): Promise<{ needsConfirmation: boolean }>;
   signIn(email: string, password: string): Promise<void>;
   signOut(): Promise<void>;
+  /** Sends the reset e-mail (Supabase's default template: a link back to /mot-de-passe/). */
   requestPasswordReset(email: string): Promise<void>;
-  resetPasswordWithCode(email: string, code: string, newPassword: string): Promise<void>;
+  /** True when this page was opened from the reset link (a temporary recovery session exists). */
+  isPasswordRecovery(): Promise<boolean>;
+  /** Sets the new password during a recovery session, then signs out. */
+  completePasswordReset(newPassword: string): Promise<void>;
 
   // Profile and couple
   getMyProfile(): Promise<Profile | null>;
