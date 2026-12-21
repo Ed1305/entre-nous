@@ -11,7 +11,7 @@ export function AuthLayout({ title, subtitle, children, footer }: { title: strin
       <div className="grid flex-1 lg:grid-cols-[1.05fr_1fr]">
         <aside className="relative hidden overflow-hidden bg-[#542535] p-12 text-[#FAF8F4] lg:flex lg:flex-col lg:justify-between">
           <div className="absolute inset-0 opacity-60" style={{ background: "radial-gradient(80% 60% at 80% 10%, #713448 0%, transparent 70%), radial-gradient(60% 50% at 10% 100%, #c5a36b33 0%, transparent 70%)" }} />
-          <Link href="/" className="relative text-[#FAF8F4]"><Logo className="text-[#FAF8F4]" /></Link>
+          <Link href="/" className="relative text-[#FAF8F4]"><Logo light /></Link>
           <div className="relative max-w-md">
             <p className="font-serif text-5xl leading-[1.1]">
               <em className="font-normal">Deux cœurs,</em>
