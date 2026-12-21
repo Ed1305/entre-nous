@@ -9,8 +9,8 @@ export const signUpSchema = z
   .object({ displayName: name, email, password, confirm: z.string() })
   .refine((v) => v.password === v.confirm, { path: ["confirm"], message: "Les mots de passe ne correspondent pas." });
 export const resetRequestSchema = z.object({ email });
-export const resetSchema = z
-  .object({ email, code: z.string().trim().regex(/^\d{6}$/, "Le code contient 6 chiffres."), password, confirm: z.string() })
+export const newPasswordSchema = z
+  .object({ password, confirm: z.string() })
   .refine((v) => v.password === v.confirm, { path: ["confirm"], message: "Les mots de passe ne correspondent pas." });
 
 export const coupleSchema = z.object({
