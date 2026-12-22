@@ -10,6 +10,7 @@ import { Field, Input } from "@/components/ui/field";
 import { ErrorState } from "@/components/ui/states";
 import { useApp } from "@/components/providers/app-provider";
 import { signInSchema } from "@/lib/validation/schemas";
+import { clearFailures, lockRemaining, readFailures, recordFailure } from "@/lib/security/attempts";
 import { useState } from "react";
 
 export default function SignInPage() {
@@ -19,11 +20,19 @@ export default function SignInPage() {
 
   const onSubmit = handleSubmit(async (v) => {
     setError(null);
+    const wait = lockRemaining(readFailures(), Date.now());
+    if (wait > 0) {
+      setError(`Trop de tentatives. Réessayez dans ${Math.ceil(wait / 60000)} min.`);
+      return;
+    }
     try {
       await repo.signIn(v.email, v.password);
+      clearFailures();
       await refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Connexion impossible.");
+      const message = e instanceof Error ? e.message : "Connexion impossible.";
+      if (message.includes("incorrect")) recordFailure(); // only wrong e-mail or password counts
+      setError(message);
     }
   });
 
