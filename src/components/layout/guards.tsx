@@ -3,6 +3,7 @@ import { useEffect, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useApp } from "@/components/providers/app-provider";
 import { Logo } from "./logo";
+import { safeNext } from "@/lib/security/safe-redirect";
 
 function Splash() {
   return (
@@ -45,7 +46,7 @@ export function RedirectIfSignedIn({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!ready || !user) return;
     const next = new URLSearchParams(window.location.search).get("suite");
-    router.replace(next && next.startsWith("/") ? next : couple ? "/tableau-de-bord" : "/bienvenue");
+    router.replace(safeNext(next, couple ? "/tableau-de-bord" : "/bienvenue"));
   }, [ready, user, couple, router]);
   if (!ready) return <Splash />;
   return <>{children}</>;

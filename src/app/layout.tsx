@@ -6,6 +6,7 @@ import { AppProvider } from "@/components/providers/app-provider";
 import { ToastProvider } from "@/components/ui/toast";
 import { ServiceWorker } from "@/components/providers/service-worker";
 import { NativeBridge } from "@/components/providers/native-bridge";
+import { buildCsp } from "@/lib/security/csp";
 
 const playfair = Playfair_Display({ subsets: ["latin"], variable: "--font-playfair", display: "swap" });
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
@@ -30,12 +31,15 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
+const csp = buildCsp(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NODE_ENV === "development");
+
 const themeScript = `try{var t=localStorage.getItem('entre-nous-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}`;
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="fr" className={`${playfair.variable} ${inter.variable}`} suppressHydrationWarning>
       <head>
+        <meta httpEquiv="Content-Security-Policy" content={csp} />
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body className="antialiased">

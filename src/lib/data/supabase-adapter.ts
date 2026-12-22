@@ -51,7 +51,10 @@ const MESSAGES: Record<string, string> = {
   "Email not confirmed": "Confirmez d'abord votre e-mail grâce au lien reçu.",
   "Email address not authorized": "Cette adresse ne peut pas recevoir d'e-mail pour l'instant (envoi limité). Contactez l'administrateur de l'application.",
   "For security purposes": "Patientez une minute avant de redemander un e-mail.",
+  "Request rate limit": "Trop de tentatives. Patientez quelques minutes avant de réessayer.",
+  "Too many requests": "Trop de tentatives. Patientez quelques minutes avant de réessayer.",
   "rate limit": "Trop d'e-mails envoyés. Réessayez dans une heure.",
+  too_many_attempts: "Trop de codes essayés. Réessayez dans une heure.",
   "New password should be different": "Choisissez un mot de passe différent de l'ancien.",
   already_in_couple: "Vous faites déjà partie d'un espace couple.",
   invalid_or_expired_code: "Ce code est invalide ou a expiré.",
@@ -194,7 +197,10 @@ export class SupabaseRepository implements Repository {
     return data as string;
   }
   async acceptInvite(code: string) {
-    fail((await this.sb.rpc("accept_invite", { p_code: code })).error);
+    const { data, error } = await this.sb.rpc("accept_invite", { p_code: code });
+    fail(error);
+    // A wrong code returns null (the attempt is counted on the server) instead of an error.
+    if (!data) throw new Error(MESSAGES.invalid_or_expired_code);
     this.coupleCache = null;
   }
   /** Storage objects can't be deleted from SQL, so photos go first through the Storage API. */
