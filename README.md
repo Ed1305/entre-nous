@@ -22,8 +22,9 @@ Architecture, routes and schema: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 | Supabase project `entre-nous` (free, HR_System org): migrations, 120 questions + 30 challenges loaded and checksum-verified | Live |
 | Privacy and access control (RLS) | Tested on the live database with `supabase/tests/rls_check.sql` (all checks pass, test data rolled back) |
 | Two-Phone Mode over Supabase Realtime | Written; **not yet tested on two real phones** |
+| Guessing game (on by default): one partner answers, the other guesses; answers sealed until both are in (two phones) or said aloud (one phone); the person who answered judges exact / close / miss (2 / 1 / 0 points); score per game, in history and on the dashboard | Implemented, unit-tested; database rules tested live with `supabase/tests/guessing_check.sql` (rolled back); **not yet tested on two real phones** |
 | PDF / JSON export, print cards | Implemented |
-| Android project (Capacitor 8) + GitHub Action that builds the APK | Implemented; **APK not built yet** (needs the GitHub repo) |
+| Android project (Capacitor 8) + GitHub Action that builds the APK | Implemented; APK built on every push to main (artifact `entre-nous-debug-apk`) |
 | Browser tests (Playwright) on mobile/desktop viewports | Pending: needs a deployed URL |
 
 ## Run it locally (Windows PowerShell)

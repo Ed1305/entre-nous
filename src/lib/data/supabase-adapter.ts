@@ -6,7 +6,7 @@
 import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
 import type { Repository } from "./repository";
 import type {
-  Answer, AuthUser, ChallengeCompletion, Couple, Favorite, GameSession, JournalEntry, Profile,
+  Answer, AuthUser, ChallengeCompletion, Couple, Favorite, GameSession, Guess, JournalEntry, Profile,
   RealtimeEvent, SessionItemRow, SharedProject,
 } from "./types";
 
@@ -27,6 +27,11 @@ const toItem = (r: Row): SessionItemRow => ({
   id: r.id, sessionId: r.session_id, coupleId: r.couple_id, itemType: r.item_type, questionId: r.question_id,
   challengeId: r.challenge_id, position: r.position, playerSlot: r.player_slot, shownAt: r.shown_at,
   answeredAt: r.answered_at, skipped: r.skipped, discovered: r.discovered, followUpRevealed: r.follow_up_revealed,
+  revealedAt: r.revealed_at ?? null, verdict: r.verdict ?? null,
+});
+const toGuess = (r: Row): Guess => ({
+  id: r.id, sessionItemId: r.session_question_id, coupleId: r.couple_id, authorId: r.author_id, role: r.role,
+  content: r.content, createdAt: r.created_at, updatedAt: r.updated_at,
 });
 const toAnswer = (r: Row): Answer => ({
   id: r.id, sessionItemId: r.session_question_id, coupleId: r.couple_id, authorId: r.author_id, content: r.content,
@@ -58,6 +63,8 @@ const MESSAGES: Record<string, string> = {
   "New password should be different": "Choisissez un mot de passe différent de l'ancien.",
   already_in_couple: "Vous faites déjà partie d'un espace couple.",
   invalid_or_expired_code: "Ce code est invalide ou a expiré.",
+  round_not_revealed: "Attendez que vos deux réponses soient révélées.",
+  only_subject_judges: "C'est à la personne qui a répondu de juger la supposition.",
   couple_full: "Cet espace a déjà deux partenaires.",
   confirmation_required: "Tapez SUPPRIMER pour confirmer.",
   no_couple: "Aucun espace couple.",
@@ -284,6 +291,7 @@ export class SupabaseRepository implements Repository {
     if (patch.skipped !== undefined) row.skipped = patch.skipped;
     if (patch.discovered !== undefined) row.discovered = patch.discovered;
     if (patch.followUpRevealed !== undefined) row.follow_up_revealed = patch.followUpRevealed;
+    if (patch.verdict !== undefined) row.verdict = patch.verdict;
     fail((await this.sb.from("session_questions").update(row).eq("id", itemId)).error);
   }
   async advanceSession(sessionId: string, expectedPosition: number) {
@@ -337,6 +345,32 @@ export class SupabaseRepository implements Repository {
   }
   async deleteAnswer(answerId: string) {
     fail((await this.sb.from("answers").delete().eq("id", answerId)).error);
+  }
+
+  // ── guessing game ──
+  async listGuesses(sessionId: string) {
+    const { data, error } = await this.sb
+      .from("guesses")
+      .select("*, session_questions!inner(session_id)")
+      .eq("session_questions.session_id", sessionId);
+    fail(error);
+    return (data ?? []).map(toGuess);
+  }
+  async saveGuess(sessionItemId: string, content: string) {
+    const me = await this.uid();
+    const existing = await this.sb.from("guesses").select("id").eq("session_question_id", sessionItemId).eq("author_id", me).maybeSingle();
+    fail(existing.error);
+    const res = existing.data
+      ? await this.sb.from("guesses").update({ content }).eq("id", existing.data.id).select().single()
+      : await this.sb
+          .from("guesses")
+          // role is set by the database from the author's seat
+          .insert({ session_question_id: sessionItemId, couple_id: await this.coupleId(), author_id: me, role: "self", content })
+          .select()
+          .single();
+    if (res.error?.code === "PGRST116") throw new Error("Les réponses sont déjà révélées.");
+    fail(res.error);
+    return toGuess(res.data);
   }
 
   // ── favorites ──
@@ -477,6 +511,9 @@ export class SupabaseRepository implements Repository {
           cb({ type: "item", item: toItem(p.new) }))
         .on("postgres_changes", { event: "*", schema: "public", table: "answers", filter: `couple_id=eq.${coupleId}` }, (p) => {
           if (p.eventType !== "DELETE") cb({ type: "answer", answer: toAnswer(p.new) });
+        })
+        .on("postgres_changes", { event: "*", schema: "public", table: "guesses", filter: `couple_id=eq.${coupleId}` }, (p) => {
+          if (p.eventType !== "DELETE") cb({ type: "guess", guess: toGuess(p.new) });
         })
         .on("presence", { event: "sync" }, () => {
           cb({ type: "presence", online: Object.keys(channel!.presenceState()) });

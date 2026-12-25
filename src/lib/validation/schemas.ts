@@ -47,6 +47,7 @@ export const projectSchema = z.object({
 });
 
 export const answerSchema = z.string().trim().min(1, "Écrivez quelques mots, ou passez.").max(4000, "4000 caractères au maximum.");
+export const guessSchema = z.string().trim().min(1, "Écrivez quelques mots.").max(1000, "1000 caractères au maximum.");
 
 export type CoupleForm = z.infer<typeof coupleSchema>;
 export type JournalForm = z.infer<typeof journalSchema>;

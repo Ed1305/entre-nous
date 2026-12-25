@@ -3,14 +3,16 @@ import Link from "next/link";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  ArrowLeft, ArrowRight, Check, CircleCheck, Feather, Lock, MessageCircleQuestion, SkipForward, Sparkles, Users, X,
+  ArrowLeft, ArrowRight, Check, CircleCheck, EyeOff, Feather, Lock, MessageCircleQuestion, Pencil, SkipForward, Sparkles, Trophy, Users, X,
 } from "lucide-react";
 import { useApp } from "@/components/providers/app-provider";
 import { useLiveSession } from "@/lib/hooks/use-live-session";
 import { useData } from "@/lib/hooks/use-data";
 import { categoryById, challengeById, challengeCategoryLabels, questionById } from "@/content";
-import { MODE_LABELS } from "@/lib/game/engine";
-import type { Answer, SessionItemRow, Visibility } from "@/lib/data";
+import { MODE_LABELS, otherSlot } from "@/lib/game/engine";
+import { scoreGuesses, VERDICT_LABELS, VERDICT_POINTS, type Verdict } from "@/lib/game/guessing";
+import { ScoreSummary } from "@/components/game/score-summary";
+import type { Answer, Guess, SessionItemRow, Visibility } from "@/lib/data";
 import { Logo } from "@/components/layout/logo";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { Button, buttonClasses } from "@/components/ui/button";
@@ -20,7 +22,7 @@ import { ErrorState, EmptyState } from "@/components/ui/states";
 import { useToast } from "@/components/ui/toast";
 import { FavoriteButton } from "@/components/game/favorite-button";
 import { MemoryDialog } from "@/components/game/memory-dialog";
-import { answerSchema } from "@/lib/validation/schemas";
+import { answerSchema, guessSchema } from "@/lib/validation/schemas";
 import { cn } from "@/lib/cn";
 import { formatDuration } from "@/lib/format";
 
@@ -42,6 +44,8 @@ function Game() {
   const item = items.find((i) => i.position === session?.currentPosition) ?? null;
   const names = { 1: couple!.partnerOneName, 2: couple!.partnerTwoName } as const;
   const twoDevices = session?.deviceMode === "two_devices";
+  const guessing = Boolean(session?.settings.guessing);
+  const score = useMemo(() => scoreGuesses(live.bundle?.items ?? []), [live.bundle?.items]);
   const myTurn = !twoDevices || item?.playerSlot === mySlot;
   const partnerId = mySlot === 1 ? couple!.partnerTwoId : couple!.partnerOneId;
   const partnerHere = Boolean(partnerId && live.online.includes(partnerId));
@@ -155,6 +159,7 @@ function Game() {
           {challengesDone ? `, ${challengesDone} défi${challengesDone > 1 ? "s" : ""} relevé${challengesDone > 1 ? "s" : ""}` : ""}
           {skipped ? `, ${skipped} passée${skipped > 1 ? "s" : ""}` : ""} · {formatDuration(new Date(session.completedAt!).getTime() - new Date(session.startedAt).getTime())}
         </p>
+        {guessing && score.rounds > 0 && <ScoreSummary score={score} names={names} className="mt-8 w-full" />}
         <div className="mt-10 flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
           <Button onClick={() => setMemoryOpen(true)}><Feather className="h-4 w-4" />Écrire un souvenir de ce moment</Button>
           <Link href="/tableau-de-bord" className={buttonClasses("secondary")}>Retour au tableau de bord</Link>
@@ -176,6 +181,38 @@ function Game() {
   const category = question ? categoryById[question.categoryId] : null;
   const isFav = Boolean(favs.data?.some((f) => f.itemType === item.itemType && f.itemId === (question?.id ?? challenge?.id)));
   const turnName = names[item.playerSlot];
+
+  // ── Guessing round: the partner guesses the answer of the player whose turn it is ──
+  const isGuessRound = guessing && Boolean(question);
+  const subjectName = names[item.playerSlot];
+  const guesserName = names[otherSlot(item.playerSlot)];
+  const amSubject = mySlot === item.playerSlot;
+  const itemGuesses = live.guesses.filter((g) => g.sessionItemId === item.id);
+  const myGuess = itemGuesses.find((g) => g.authorId === user?.id) ?? null;
+  const selfRow = itemGuesses.find((g) => g.role === "self") ?? null;
+  const guessRow = itemGuesses.find((g) => g.role === "guess") ?? null;
+  const revealed = Boolean(item.revealedAt);
+  const canJudge = isGuessRound && !item.verdict && (twoDevices ? revealed && amSubject : true);
+  const guessHint = !isGuessRound || thanks
+    ? null
+    : !twoDevices
+      ? `${guesserName}, devine à voix haute ce que ${subjectName} va répondre. Puis ${subjectName} donne sa vraie réponse.`
+      : !revealed
+        ? amSubject
+          ? `Réponds pour toi : ${guesserName} essaie de deviner ta réponse.`
+          : `Devine ce que ${subjectName} va répondre.`
+        : amSubject
+          ? "Vos deux réponses sont révélées. À toi de juger sa supposition."
+          : `${subjectName} juge ta supposition.`;
+
+  const judge = (verdict: Verdict) =>
+    run("verdict", async () => {
+      const patch = { verdict, answeredAt: item.answeredAt ?? new Date().toISOString(), discovered: true, skipped: false };
+      live.patchItem(item.id, patch);
+      await repo.updateSessionItem(item.id, patch);
+      invalidate();
+      setThanks(true);
+    });
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -202,6 +239,12 @@ function Game() {
           <p className={cn("mb-4 inline-flex items-center gap-2 self-center rounded-full px-3 py-1 text-xs", partnerHere ? "bg-success/15 text-success" : "bg-surface-2 text-muted")}>
             <Users className="h-3.5 w-3.5" />
             {partnerHere ? `${names[mySlot === 1 ? 2 : 1]} est connecté·e` : `En attente de ${names[mySlot === 1 ? 2 : 1]}`}
+          </p>
+        )}
+        {guessing && (
+          <p className="mb-4 inline-flex items-center gap-2 self-center rounded-full bg-gold/15 px-3 py-1 text-xs" aria-label="Score de la partie">
+            <Trophy className="h-3.5 w-3.5 text-gold" aria-hidden />
+            {names[1]} {score.bySlot[1].points} pt · {names[2]} {score.bySlot[2].points} pt
           </p>
         )}
 
@@ -234,12 +277,19 @@ function Game() {
         <p className="mt-6 text-center font-serif text-xl text-primary">
           {challenge ? "À vous deux." : `C'est au tour de ${turnName}.`}
         </p>
-        {twoDevices && !myTurn && question && !thanks && (
+        {guessHint && <p className="mt-1 text-center text-sm text-muted">{guessHint}</p>}
+        {!isGuessRound && twoDevices && !myTurn && question && !thanks && (
           <p className="mt-1 text-center text-sm text-muted">Écoute et accueille sa réponse. Tu pourras répondre à la prochaine.</p>
         )}
 
+        {/* Guessing: both answers once revealed (two phones), or the verdict (one phone) */}
+        {isGuessRound && twoDevices && revealed && (
+          <RevealPanel selfRow={selfRow} guessRow={guessRow} subjectName={subjectName} guesserName={guesserName} verdict={item.verdict} />
+        )}
+        {isGuessRound && !twoDevices && item.verdict && <VerdictResult verdict={item.verdict} guesserName={guesserName} className="mt-5" />}
+
         {/* Partner's shared answers */}
-        {partnerAnswers.length > 0 && (
+        {!isGuessRound && partnerAnswers.length > 0 && (
           <div className="mt-5 space-y-2">
             {partnerAnswers.map((a) => (
               <div key={a.id} className="rounded-2xl bg-blush px-4 py-3 text-[15px]">
@@ -267,6 +317,28 @@ function Game() {
                 <Feather className="h-4 w-4" />Enregistrer un souvenir
               </Button>
             </div>
+          </div>
+        ) : isGuessRound ? (
+          <div className="mt-6 space-y-3">
+            {twoDevices && !revealed && (
+              <SealedComposer
+                key={item.id}
+                amSubject={amSubject}
+                subjectName={subjectName}
+                guesserName={guesserName}
+                partnerName={amSubject ? guesserName : subjectName}
+                existing={myGuess}
+                onSave={async (text) => {
+                  const g = await repo.saveGuess(item.id, text);
+                  live.setGuesses((list) => [g, ...list.filter((x) => x.id !== g.id)]);
+                  void live.reload(); // if mine was the second, the round is now revealed
+                }}
+              />
+            )}
+            {canJudge && <VerdictButtons guesserName={guesserName} onPick={judge} busy={busy === "verdict"} />}
+            {twoDevices && revealed && !item.verdict && !amSubject && (
+              <p className="text-center text-sm text-muted">En attente du verdict de {subjectName}…</p>
+            )}
           </div>
         ) : (
           myTurn && (
@@ -350,6 +422,106 @@ function Control({
       <span className="p-2">{children}</span>
       {label}
     </button>
+  );
+}
+
+function SealedComposer({
+  amSubject, subjectName, guesserName, partnerName, existing, onSave,
+}: {
+  amSubject: boolean; subjectName: string; guesserName: string; partnerName: string;
+  existing: Guess | null; onSave: (text: string) => Promise<void>;
+}) {
+  const [text, setText] = useState(existing?.content ?? "");
+  const [editing, setEditing] = useState(!existing);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  if (existing && !editing)
+    return (
+      <div className="rounded-[18px] border border-line bg-surface p-5 text-center">
+        <p className="inline-flex items-center gap-2 font-medium"><EyeOff className="h-4 w-4 text-primary" aria-hidden />{amSubject ? "Ta réponse est scellée." : "Ta supposition est scellée."}</p>
+        <p className="mt-1 text-sm text-muted">En attente de {partnerName}… Vos deux réponses s&apos;afficheront en même temps.</p>
+        <button onClick={() => setEditing(true)} className="mt-3 inline-flex items-center gap-1.5 text-sm text-primary underline underline-offset-4">
+          <Pencil className="h-3.5 w-3.5" />Modifier
+        </button>
+      </div>
+    );
+
+  const save = async () => {
+    const r = guessSchema.safeParse(text);
+    if (!r.success) return setError(r.error.issues[0].message);
+    setSaving(true);
+    setError(null);
+    try {
+      await onSave(r.data);
+      setEditing(false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Enregistrement impossible.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const label = amSubject ? "Ta vraie réponse" : `Ta supposition : que va répondre ${subjectName} ?`;
+  return (
+    <div className="rounded-[18px] border border-line bg-surface p-4">
+      <label htmlFor="guess" className="mb-2 block text-sm font-medium">{label}</label>
+      <Textarea id="guess" value={text} onChange={(e) => setText(e.target.value)} placeholder={amSubject ? "Ce que tu répondrais vraiment…" : `Ce que ${subjectName} va répondre, d'après toi…`} />
+      {error && <p role="alert" className="mt-2 text-sm text-danger">{error}</p>}
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+        <p className="flex items-center gap-1.5 text-xs text-muted">
+          <Lock className="h-3.5 w-3.5 shrink-0" />
+          {amSubject
+            ? `Cachée jusqu'à ce que ${guesserName} ait deviné, puis montrée à vous deux. Tu peux aussi passer la question.`
+            : `Cachée jusqu'à ce que ${subjectName} ait répondu, puis montrée à vous deux.`}
+        </p>
+        <Button size="sm" onClick={save} loading={saving}>{amSubject ? "Sceller ma réponse" : "Sceller ma supposition"}</Button>
+      </div>
+    </div>
+  );
+}
+
+function RevealPanel({
+  selfRow, guessRow, subjectName, guesserName, verdict,
+}: { selfRow: Guess | null; guessRow: Guess | null; subjectName: string; guesserName: string; verdict: Verdict | null }) {
+  return (
+    <div className="mt-5 space-y-3 animate-fade-up">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="rounded-2xl bg-blush px-4 py-3 text-[15px]">
+          <p className="mb-1 text-xs text-muted">La réponse de {subjectName}</p>
+          <p className="whitespace-pre-wrap">{selfRow?.content ?? "…"}</p>
+        </div>
+        <div className="rounded-2xl border border-line bg-surface px-4 py-3 text-[15px]">
+          <p className="mb-1 text-xs text-muted">La supposition de {guesserName}</p>
+          <p className="whitespace-pre-wrap">{guessRow?.content ?? "…"}</p>
+        </div>
+      </div>
+      {verdict && <VerdictResult verdict={verdict} guesserName={guesserName} />}
+    </div>
+  );
+}
+
+function VerdictResult({ verdict, guesserName, className }: { verdict: Verdict; guesserName: string; className?: string }) {
+  const pts = VERDICT_POINTS[verdict];
+  return (
+    <p className={cn("text-center font-serif text-lg", verdict === "miss" ? "text-muted" : "text-primary", className)}>
+      {VERDICT_LABELS[verdict]} · {guesserName} gagne {pts} point{pts > 1 ? "s" : ""}
+    </p>
+  );
+}
+
+function VerdictButtons({ guesserName, onPick, busy }: { guesserName: string; onPick: (v: Verdict) => void; busy: boolean }) {
+  return (
+    <div className="rounded-[18px] border border-line bg-surface p-4 text-center">
+      <p className="text-sm font-medium">Comment était la supposition de {guesserName} ?</p>
+      <div className="mt-3 grid grid-cols-3 gap-2">
+        {(["exact", "close", "miss"] as const).map((v) => (
+          <Button key={v} variant={v === "exact" ? "primary" : v === "close" ? "soft" : "secondary"} size="sm" disabled={busy} onClick={() => onPick(v)}>
+            {VERDICT_LABELS[v]} <span className="opacity-70">+{VERDICT_POINTS[v]}</span>
+          </Button>
+        ))}
+      </div>
+    </div>
   );
 }
 

@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { BookHeart, Clock, Dice5, Gem, HeartHandshake, ListOrdered, Smartphone, Sun, Target } from "lucide-react";
+import { BookHeart, Clock, Dice5, Gem, HeartHandshake, ListOrdered, Smartphone, Sun, Target, Trophy } from "lucide-react";
 import { useApp } from "@/components/providers/app-provider";
 import { useStartSession } from "@/lib/hooks/use-start-session";
 import { categories, type CategoryId } from "@/content";
@@ -9,7 +9,7 @@ import { MODE_LABELS, SOIREE_SIZES, type DeviceMode, type GameMode, type Slot } 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/states";
-import { Segmented } from "@/components/ui/segmented";
+import { Segmented, Switch } from "@/components/ui/segmented";
 import { cn } from "@/lib/cn";
 
 type Choice = GameMode | "souvenirs";
@@ -34,6 +34,7 @@ export default function PlayPage() {
   const [duration, setDuration] = useState<"15" | "30" | "45" | "60">("30");
   const [device, setDevice] = useState<DeviceMode>(linked ? "two_devices" : "one_device");
   const [first, setFirst] = useState<"1" | "2">("1");
+  const [guessing, setGuessing] = useState(true);
 
   const toggleCat = (id: CategoryId) =>
     setCats((x) => (x.includes(id) ? (x.length > 1 ? x.filter((c) => c !== id) : x) : [...x, id]));
@@ -46,6 +47,7 @@ export default function PlayPage() {
       durationMinutes: mode === "soiree" ? (Number(duration) as 15 | 30 | 45 | 60) : undefined,
       deviceMode: device,
       startSlot: Number(first) as Slot,
+      guessing: mode !== "defis" && guessing,
     });
   };
 
@@ -115,6 +117,22 @@ export default function PlayPage() {
                   {SOIREE_SIZES[Number(duration) as 15].challenges ? " et un défi" : ""}.
                 </p>
               </fieldset>
+            )}
+
+            {mode !== "defis" && (
+              <div className="flex items-start justify-between gap-4 rounded-[16px] bg-blush/60 p-4">
+                <div>
+                  <p className="flex items-center gap-2 font-medium" id="guessing-label"><Trophy className="h-4 w-4 text-gold" aria-hidden />Jeu des devinettes</p>
+                  <p className="mt-1 text-sm text-muted">
+                    {guessing
+                      ? device === "two_devices"
+                        ? "À chaque question, l'un répond et l'autre devine sa réponse. Vos deux réponses restent cachées jusqu'à ce que vous ayez tous les deux écrit, puis celui qui a répondu juge la supposition. Le score montre qui connaît le mieux l'autre."
+                        : "À chaque question, l'un devine à voix haute ce que l'autre va répondre, puis celui qui répond juge la supposition. Le score montre qui connaît le mieux l'autre."
+                      : "Désactivé : vous répondez simplement à tour de rôle, sans score."}
+                  </p>
+                </div>
+                <Switch checked={guessing} onChange={setGuessing} label="Jeu des devinettes" />
+              </div>
             )}
 
             <div className="grid gap-6 sm:grid-cols-2">
