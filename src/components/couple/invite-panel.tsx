@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useState } from "react";
 import { Copy, Share2 } from "lucide-react";
 import { useApp } from "@/components/providers/app-provider";
@@ -68,6 +69,10 @@ export function InvitePanel() {
           </div>
         </>
       )}
+      <p className="text-sm text-muted">
+        {partnerName} vous a déjà envoyé un code ?{" "}
+        <Link href="/rejoindre" className="text-primary underline underline-offset-4">Rejoindre son espace</Link>
+      </p>
       {repo.kind === "demo" && (
         <p className="text-xs text-muted">
           Mode démo : ouvrez un autre onglet, créez un deuxième compte et entrez ce code pour essayer le jeu à deux.

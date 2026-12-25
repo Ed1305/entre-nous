@@ -167,3 +167,37 @@ describe("guessing game (two tabs = two phones)", () => {
     expect((await repo.getSession(s.id))!.items[0].verdict).toBe("close");
   });
 });
+
+describe("joining after creating your own space", () => {
+  it("lets someone with a solo space join their partner after confirming, and keeps it on a wrong code", async () => {
+    asTab(tabA);
+    await repo.signUp("garden@example.com", "motdepasse1", "Garden");
+    await repo.createCouple({ partnerOneName: "Garden", partnerTwoName: "Amani", experience: "equilibre" });
+    const code = await repo.createInvite();
+    asTab(tabB);
+    await repo.signUp("amani@example.com", "motdepasse2", "Amani");
+    const solo = await repo.createCouple({ partnerOneName: "Amani", partnerTwoName: "Garden", experience: "equilibre" });
+    await expect(repo.acceptInvite(code)).rejects.toThrow();
+    expect(await repo.previewInvite("ZZZZZZZZ")).toBeNull();
+    expect(await repo.previewInvite(code)).toBe("Garden");
+    await expect(repo.acceptInvite("ZZZZZZZZ", { replaceSolo: true })).rejects.toThrow();
+    expect((await repo.getMyCouple())?.id).toBe(solo.id);
+    await repo.acceptInvite(code, { replaceSolo: true });
+    const joined = await repo.getMyCouple();
+    expect(joined?.id).not.toBe(solo.id);
+    expect(joined?.partnerOneName).toBe("Garden");
+  });
+
+  it("never lets a linked partner leave this way, nor use their own code", async () => {
+    await setupCouple();
+    const tabC = new MemStorage();
+    asTab(tabC);
+    await repo.signUp("autre@example.com", "motdepasse3", "Autre");
+    await repo.createCouple({ partnerOneName: "Autre", partnerTwoName: "X", experience: "equilibre" });
+    const other = await repo.createInvite();
+    await expect(repo.previewInvite(other)).rejects.toThrow(); // own code
+    await expect(repo.acceptInvite(other, { replaceSolo: true })).rejects.toThrow();
+    asTab(tabB);
+    await expect(repo.acceptInvite(other, { replaceSolo: true })).rejects.toThrow();
+  });
+});
