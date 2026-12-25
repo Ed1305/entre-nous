@@ -112,9 +112,22 @@ export class SupabaseRepository implements Repository {
   }
 
   // ── auth ──
+  private sessionChecked = false;
   async getUser(): Promise<AuthUser | null> {
     const { data } = await this.sb.auth.getSession();
     const u = data.session?.user;
+    if (u && !this.sessionChecked) {
+      // Once per launch, ask the server whether this account still exists (it may have been
+      // deleted, e.g. after a reset of the database). A network error keeps the session.
+      const check = await this.sb.auth.getUser();
+      const status = (check.error as { status?: number } | null)?.status;
+      if (check.error && (status === 401 || status === 403 || status === 404)) {
+        await this.sb.auth.signOut({ scope: "local" });
+        this.coupleCache = null;
+        return null;
+      }
+      if (!check.error) this.sessionChecked = true;
+    }
     return u ? { id: u.id, email: u.email ?? "" } : null;
   }
   onAuthChange(cb: (u: AuthUser | null) => void) {
