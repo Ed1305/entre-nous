@@ -66,6 +66,7 @@ const MESSAGES: Record<string, string> = {
   round_not_revealed: "Attendez que vos deux réponses soient révélées.",
   only_subject_judges: "C'est à la personne qui a répondu de juger la supposition.",
   couple_full: "Cet espace a déjà deux partenaires.",
+  own_invite: "Ce code est celui de votre propre espace. Entrez le code reçu de votre partenaire.",
   confirmation_required: "Tapez SUPPRIMER pour confirmer.",
   no_couple: "Aucun espace couple.",
   not_authenticated: "Vous devez être connecté.",
@@ -203,8 +204,15 @@ export class SupabaseRepository implements Repository {
     fail(error);
     return data as string;
   }
-  async acceptInvite(code: string) {
-    const { data, error } = await this.sb.rpc("accept_invite", { p_code: code });
+  async previewInvite(code: string) {
+    const { data, error } = await this.sb.rpc("preview_invite", { p_code: code });
+    fail(error);
+    return (data as string | null) ?? null;
+  }
+  async acceptInvite(code: string, opts?: { replaceSolo?: boolean }) {
+    // Leaving a solo space: its photos go first, through the Storage API (SQL can't delete them).
+    if (opts?.replaceSolo) await this.removeCouplePhotos();
+    const { data, error } = await this.sb.rpc("accept_invite", { p_code: code, p_replace_solo: Boolean(opts?.replaceSolo) });
     fail(error);
     // A wrong code returns null (the attempt is counted on the server) instead of an error.
     if (!data) throw new Error(MESSAGES.invalid_or_expired_code);

@@ -221,17 +221,35 @@ export class DemoRepository implements Repository {
     save(db);
     return code;
   }
-  async acceptInvite(code: string) {
+  private findInvite(db: DB, code: string) {
+    return db.invites.find((i) => i.code === code.trim().toUpperCase() && !i.usedAt && i.expiresAt > now()) ?? null;
+  }
+  async previewInvite(code: string) {
     const db = load();
     const me = this.requireUser(db);
-    if (this.coupleOf(db, me.id)) throw new Error("Vous faites déjà partie d'un espace couple.");
-    const inv = db.invites.find((i) => i.code === code.trim().toUpperCase() && !i.usedAt && i.expiresAt > now());
-    if (!inv) throw new Error("Ce code est invalide ou a expiré.");
+    const inv = this.findInvite(db, code);
+    if (!inv) return null;
+    if (this.coupleOf(db, me.id)?.id === inv.coupleId) throw new Error("Ce code est celui de votre propre espace. Entrez le code reçu de votre partenaire.");
     const c = db.couples.find((x) => x.id === inv.coupleId)!;
     if (c.partnerTwoId) throw new Error("Cet espace a déjà deux partenaires.");
-    c.partnerTwoId = me.id;
-    inv.usedAt = now();
-    save(db);
+    return c.partnerOneName;
+  }
+  async acceptInvite(code: string, opts?: { replaceSolo?: boolean }) {
+    const db = load();
+    const me = this.requireUser(db);
+    const mine = this.coupleOf(db, me.id);
+    if (mine && (!opts?.replaceSolo || mine.partnerOneId !== me.id || mine.partnerTwoId)) throw new Error("Vous faites déjà partie d'un espace couple.");
+    const inv = this.findInvite(db, code);
+    if (!inv) throw new Error("Ce code est invalide ou a expiré.");
+    if (mine?.id === inv.coupleId) throw new Error("Ce code est celui de votre propre espace. Entrez le code reçu de votre partenaire.");
+    const c = db.couples.find((x) => x.id === inv.coupleId)!;
+    if (c.partnerTwoId) throw new Error("Cet espace a déjà deux partenaires.");
+    if (mine) await this.deleteCoupleSpace("SUPPRIMER"); // the solo space, after the code was checked
+    const db2 = load();
+    const target = db2.couples.find((x) => x.id === inv.coupleId)!;
+    target.partnerTwoId = me.id;
+    db2.invites.find((i) => i.code === inv.code)!.usedAt = now();
+    save(db2);
   }
   async deleteCoupleSpace(confirm: string) {
     if (confirm !== "SUPPRIMER") throw new Error("Tapez SUPPRIMER pour confirmer.");

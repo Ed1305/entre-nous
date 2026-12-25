@@ -34,7 +34,13 @@ export interface Repository {
   createCouple(input: NewCouple): Promise<Couple>;
   updateCouple(patch: Partial<NewCouple>): Promise<void>;
   createInvite(): Promise<string>;
-  acceptInvite(code: string): Promise<void>;
+  /** Whose space this code opens (their first name), without using it. Null when the code is wrong or expired. */
+  previewInvite(code: string): Promise<string | null>;
+  /**
+   * Joins the partner's space. With replaceSolo, someone who already made their own space alone
+   * leaves it (it is deleted) in the same step; a space with two partners is never left this way.
+   */
+  acceptInvite(code: string, opts?: { replaceSolo?: boolean }): Promise<void>;
   deleteCoupleSpace(confirm: string): Promise<void>;
   deleteMyAccount(confirm: string): Promise<void>;
 

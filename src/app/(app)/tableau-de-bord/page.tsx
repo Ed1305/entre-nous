@@ -55,7 +55,10 @@ export default function DashboardPage() {
               <p className="text-sm text-muted">Pour jouer chacun sur son téléphone et synchroniser votre progression.</p>
             </div>
           </div>
-          <Link href="/parametres#partenaire" className={buttonClasses("soft", "sm")}>Inviter</Link>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/parametres#partenaire" className={buttonClasses("soft", "sm")}>Inviter</Link>
+            <Link href="/rejoindre" className={buttonClasses("secondary", "sm")}>J&apos;ai reçu un code</Link>
+          </div>
         </Card>
       )}
 
