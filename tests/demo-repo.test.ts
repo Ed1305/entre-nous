@@ -131,3 +131,39 @@ describe("demo repository (two tabs = two phones)", () => {
     await expect(repo.listSessions()).rejects.toThrow();
   });
 });
+
+describe("guessing game (two tabs = two phones)", () => {
+  async function guessRound() {
+    await setupCouple();
+    asTab(tabA); // Amani is partner 1 and the subject of the first question
+    const items = buildSession({ mode: "classique", seed: 2, startSlot: 1 }).slice(0, 2);
+    const s = await repo.createSession({ mode: "classique", deviceMode: "two_devices", settings: { guessing: true }, items });
+    const item = (await repo.getSession(s.id))!.items[0];
+    return { s, item };
+  }
+
+  it("keeps each answer sealed until both are in, then reveals both", async () => {
+    const { s, item } = await guessRound();
+    const mine = await repo.saveGuess(item.id, "Le bord de mer");
+    expect(mine.role).toBe("self");
+    asTab(tabB);
+    expect(await repo.listGuesses(s.id)).toHaveLength(0);
+    const guess = await repo.saveGuess(item.id, "La montagne");
+    expect(guess.role).toBe("guess");
+    expect((await repo.getSession(s.id))!.items[0].revealedAt).toBeTruthy();
+    expect((await repo.listGuesses(s.id)).map((g) => g.content).sort()).toEqual(["La montagne", "Le bord de mer"]);
+    await expect(repo.saveGuess(item.id, "Changé après coup")).rejects.toThrow();
+  });
+
+  it("lets only the subject judge, and only after the reveal", async () => {
+    const { s, item } = await guessRound();
+    await expect(repo.updateSessionItem(item.id, { verdict: "exact" })).rejects.toThrow();
+    await repo.saveGuess(item.id, "Le bord de mer");
+    asTab(tabB);
+    await repo.saveGuess(item.id, "La mer");
+    await expect(repo.updateSessionItem(item.id, { verdict: "exact" })).rejects.toThrow();
+    asTab(tabA);
+    await repo.updateSessionItem(item.id, { verdict: "close" });
+    expect((await repo.getSession(s.id))!.items[0].verdict).toBe("close");
+  });
+});

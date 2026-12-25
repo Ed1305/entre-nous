@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "@/components/providers/app-provider";
-import type { Answer, SessionBundle } from "@/lib/data";
+import type { Answer, Guess, SessionBundle } from "@/lib/data";
 
 /**
  * Keeps one game session in sync across devices.
@@ -13,6 +13,7 @@ export function useLiveSession(sessionId: string | null) {
   const { repo, user } = useApp();
   const [bundle, setBundle] = useState<SessionBundle | null>(null);
   const [answers, setAnswers] = useState<Answer[]>([]);
+  const [guesses, setGuesses] = useState<Guess[]>([]);
   const [online, setOnline] = useState<string[]>([]);
   const [status, setStatus] = useState<"loading" | "ready" | "missing" | "error">("loading");
   const [error, setError] = useState<string | null>(null);
@@ -21,7 +22,7 @@ export function useLiveSession(sessionId: string | null) {
   const reload = useCallback(async () => {
     if (!sessionId) return;
     try {
-      const [b, a] = await Promise.all([repo.getSession(sessionId), repo.listAnswers(sessionId)]);
+      const [b, a, g] = await Promise.all([repo.getSession(sessionId), repo.listAnswers(sessionId), repo.listGuesses(sessionId).catch(() => [])]);
       if (!b) {
         setStatus("missing");
         return;
@@ -29,6 +30,7 @@ export function useLiveSession(sessionId: string | null) {
       versionRef.current = b.session.version;
       setBundle(b);
       setAnswers(a);
+      setGuesses(g);
       setStatus("ready");
       setError(null);
     } catch (e) {
@@ -50,6 +52,10 @@ export function useLiveSession(sessionId: string | null) {
         setBundle((b) => (b ? { ...b, session: e.session } : b));
       } else if (e.type === "item") {
         setBundle((b) => (b ? { ...b, items: b.items.map((i) => (i.id === e.item.id ? e.item : i)) } : b));
+        // A round was just revealed: my partner's sealed row is now readable.
+        if (e.item.revealedAt) void repo.listGuesses(sessionId).then(setGuesses).catch(() => {});
+      } else if (e.type === "guess") {
+        setGuesses((list) => [e.guess, ...list.filter((g) => g.id !== e.guess.id)]);
       } else if (e.type === "answer") {
         setAnswers((list) => [e.answer, ...list.filter((a) => a.id !== e.answer.id)]);
       } else if (e.type === "presence") {
@@ -83,5 +89,5 @@ export function useLiveSession(sessionId: string | null) {
     setBundle((b) => (b ? { ...b, items: b.items.map((i) => (i.id === id ? { ...i, ...patch } : i)) } : b));
   }, []);
 
-  return { bundle, answers, setAnswers, online, status, error, reload, applySession, patchItem };
+  return { bundle, answers, setAnswers, guesses, setGuesses, online, status, error, reload, applySession, patchItem };
 }

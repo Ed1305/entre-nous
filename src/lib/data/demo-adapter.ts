@@ -8,7 +8,7 @@
  */
 import type { Repository } from "./repository";
 import type {
-  Answer, AuthUser, ChallengeCompletion, Couple, Favorite, GameSession, JournalEntry, Profile,
+  Answer, AuthUser, ChallengeCompletion, Couple, Favorite, GameSession, Guess, JournalEntry, Profile,
   RealtimeEvent, SessionItemRow, SharedProject,
 } from "./types";
 import { otherSlot } from "@/lib/game/engine";
@@ -23,6 +23,7 @@ interface DB {
   sessions: GameSession[];
   items: SessionItemRow[];
   answers: Answer[];
+  guesses: Guess[];
   favorites: (Favorite & { coupleId: string })[];
   journal: JournalEntry[];
   completions: (ChallengeCompletion & { coupleId: string })[];
@@ -32,7 +33,7 @@ interface DB {
 const KEY = "entre-nous-demo-db-v1";
 const USER_KEY = "entre-nous-demo-user";
 const empty = (): DB => ({
-  accounts: [], profiles: [], couples: [], invites: [], sessions: [], items: [], answers: [],
+  accounts: [], profiles: [], couples: [], invites: [], sessions: [], items: [], answers: [], guesses: [],
   favorites: [], journal: [], completions: [], projects: [],
 });
 
@@ -242,6 +243,7 @@ export class DemoRepository implements Repository {
     db.sessions = keep(db.sessions);
     db.items = keep(db.items);
     db.answers = keep(db.answers);
+    db.guesses = keep(db.guesses);
     db.favorites = keep(db.favorites);
     db.journal = keep(db.journal);
     db.completions = keep(db.completions);
@@ -260,6 +262,7 @@ export class DemoRepository implements Repository {
       if (cc) cc.partnerTwoId = null;
     }
     db2.answers = db2.answers.filter((a) => a.authorId !== me.id);
+    db2.guesses = db2.guesses.filter((g) => g.authorId !== me.id);
     db2.journal = db2.journal.filter((j) => j.authorId !== me.id);
     db2.accounts = db2.accounts.filter((a) => a.id !== me.id);
     db2.profiles = db2.profiles.filter((p) => p.id !== me.id);
@@ -296,7 +299,7 @@ export class DemoRepository implements Repository {
         questionId: it.itemType === "question" ? it.id : null,
         challengeId: it.itemType === "challenge" ? it.id : null,
         position: it.position, playerSlot: it.playerSlot, shownAt: null, answeredAt: null,
-        skipped: false, discovered: false, followUpRevealed: false,
+        skipped: false, discovered: false, followUpRevealed: false, revealedAt: null, verdict: null,
       });
     }
     save(db, "session", { sessionId: s.id });
@@ -307,6 +310,15 @@ export class DemoRepository implements Repository {
     const c = this.requireCouple(db);
     const it = db.items.find((i) => i.id === itemId && i.coupleId === c.id);
     if (!it) throw new Error("Élément introuvable.");
+    if (patch.verdict !== undefined && patch.verdict !== it.verdict) {
+      // Same rule as the database: on two phones only the subject judges, after the reveal.
+      const s = db.sessions.find((x) => x.id === it.sessionId);
+      if (s?.deviceMode === "two_devices") {
+        if (!it.revealedAt) throw new Error("Attendez que vos deux réponses soient révélées.");
+        const subject = it.playerSlot === 1 ? c.partnerOneId : c.partnerTwoId;
+        if (subject !== this.requireUser(db).id) throw new Error("C'est à la personne qui a répondu de juger la supposition.");
+      }
+    }
     Object.assign(it, patch);
     save(db, "item", it);
   }
@@ -406,6 +418,42 @@ export class DemoRepository implements Repository {
     const me = this.requireUser(db);
     db.answers = db.answers.filter((a) => !(a.id === answerId && a.authorId === me.id));
     save(db);
+  }
+
+  // ── guessing game ──
+  async listGuesses(sessionId: string) {
+    const db = load();
+    const me = this.requireUser(db);
+    const c = this.requireCouple(db);
+    const items = new Map(db.items.filter((i) => i.sessionId === sessionId && i.coupleId === c.id).map((i) => [i.id, i]));
+    return db.guesses.filter((g) => {
+      const it = items.get(g.sessionItemId);
+      return it && (g.authorId === me.id || it.revealedAt);
+    });
+  }
+  async saveGuess(sessionItemId: string, content: string) {
+    const db = load();
+    const me = this.requireUser(db);
+    const c = this.requireCouple(db);
+    const it = db.items.find((i) => i.id === sessionItemId && i.coupleId === c.id);
+    const s = it && db.sessions.find((x) => x.id === it.sessionId);
+    if (!it || !s || it.itemType !== "question" || s.deviceMode !== "two_devices") throw new Error("Élément introuvable.");
+    if (it.revealedAt) throw new Error("Les réponses sont déjà révélées.");
+    const mySlot = c.partnerOneId === me.id ? 1 : 2;
+    let g = db.guesses.find((x) => x.sessionItemId === sessionItemId && x.authorId === me.id);
+    if (g) Object.assign(g, { content, updatedAt: now() });
+    else {
+      g = {
+        id: uid(), sessionItemId, coupleId: c.id, authorId: me.id, role: mySlot === it.playerSlot ? "self" : "guess",
+        content, createdAt: now(), updatedAt: now(),
+      };
+      db.guesses.push(g);
+    }
+    const both = db.guesses.filter((x) => x.sessionItemId === sessionItemId).length >= 2;
+    if (both && !it.revealedAt) it.revealedAt = now();
+    save(db, "guess", g);
+    if (both) emit("item", it);
+    return g;
   }
 
   // ── favorites ──
@@ -546,6 +594,11 @@ export class DemoRepository implements Repository {
       if (m.kind === "answer") {
         const a = m.payload as Answer;
         if (a.authorId === userId || a.visibility === "shared") cb({ type: "answer", answer: a });
+      }
+      if (m.kind === "guess") {
+        const g = m.payload as Guess;
+        // Sealed: a partner's row only reaches me once the round is revealed (I refetch then).
+        if (g.authorId === userId) cb({ type: "guess", guess: g });
       }
       if (m.kind === "presence") {
         const p = m.payload as { sessionId: string; userId: string; leaving?: boolean };

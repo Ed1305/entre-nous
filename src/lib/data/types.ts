@@ -1,4 +1,7 @@
 import type { DeviceMode, GameMode, Slot } from "@/lib/game/engine";
+import type { Verdict } from "@/lib/game/guessing";
+
+export type { Verdict };
 
 export type Experience = "decouverte" | "romantique" | "profond" | "equilibre";
 export type Visibility = "private" | "shared";
@@ -40,6 +43,8 @@ export interface SessionSettings {
   categoryIds?: string[];
   durationMinutes?: 15 | 30 | 45 | 60;
   startSlot?: Slot;
+  /** Guessing game: the partner guesses the answer of the player whose turn it is. */
+  guessing?: boolean;
 }
 
 export interface GameSession {
@@ -72,10 +77,13 @@ export interface SessionItemRow {
   skipped: boolean;
   discovered: boolean;
   followUpRevealed: boolean;
+  /** Two phones: when both sealed rows were in. */
+  revealedAt: string | null;
+  verdict: Verdict | null;
 }
 
 export type SessionItemPatch = Partial<
-  Pick<SessionItemRow, "shownAt" | "answeredAt" | "skipped" | "discovered" | "followUpRevealed">
+  Pick<SessionItemRow, "shownAt" | "answeredAt" | "skipped" | "discovered" | "followUpRevealed" | "verdict">
 >;
 
 export interface Answer {
@@ -85,6 +93,18 @@ export interface Answer {
   authorId: string;
   content: string;
   visibility: Visibility;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Guessing game on two phones: the subject's real answer ("self") or the partner's guess. Sealed until both are in. */
+export interface Guess {
+  id: string;
+  sessionItemId: string;
+  coupleId: string;
+  authorId: string;
+  role: "self" | "guess";
+  content: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -150,4 +170,5 @@ export type RealtimeEvent =
   | { type: "session"; session: GameSession }
   | { type: "item"; item: SessionItemRow }
   | { type: "answer"; answer: Answer }
+  | { type: "guess"; guess: Guess }
   | { type: "presence"; online: string[] };

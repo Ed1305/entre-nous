@@ -9,6 +9,8 @@ export interface StartInput extends Omit<BuildOptions, "discoveredIds" | "comple
   deviceMode?: DeviceMode;
   /** Replay exact items (favorites, a single question) instead of building from the mode. */
   items?: { itemType: "question" | "challenge"; id: string }[];
+  /** Guessing game (default on): the partner guesses the answer before it is revealed. */
+  guessing?: boolean;
 }
 
 export function useStartSession() {
@@ -46,7 +48,7 @@ export function useStartSession() {
       const s = await repo.createSession({
         mode: input.mode,
         deviceMode,
-        settings: { categoryIds: input.categoryIds, durationMinutes: input.durationMinutes, startSlot },
+        settings: { categoryIds: input.categoryIds, durationMinutes: input.durationMinutes, startSlot, guessing: input.guessing ?? true },
         items,
       });
       router.push(`/jouer/partie?id=${s.id}`);

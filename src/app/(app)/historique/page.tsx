@@ -9,11 +9,12 @@ import { buttonClasses } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
 import { EmptyState, ErrorState, LoadingBlock, PageHeader } from "@/components/ui/states";
 import { formatDate, formatDuration, formatTime } from "@/lib/format";
+import { scoreGuesses } from "@/lib/game/guessing";
 
 const STATUS = { active: "En cours", paused: "En pause", completed: "Terminée", abandoned: "Abandonnée" } as const;
 
 export default function HistoryPage() {
-  const { repo } = useApp();
+  const { repo, couple } = useApp();
   const { data, loading, error } = useData(async () => {
     const [sessions, items] = await Promise.all([repo.listSessions(), repo.listAllSessionItems()]);
     return { sessions, items };
@@ -35,6 +36,7 @@ export default function HistoryPage() {
             const cats = [...new Set(items.filter((i) => i.questionId && (i.answeredAt || i.discovered)).map((i) => questionById[i.questionId!]?.categoryId))].filter(Boolean);
             const end = s.completedAt ?? s.updatedAt;
             const unfinished = s.status === "active" || s.status === "paused";
+            const score = s.settings.guessing ? scoreGuesses(items) : null;
             return (
               <li key={s.id}>
                 <Card className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center">
@@ -48,6 +50,11 @@ export default function HistoryPage() {
                     <p className="mt-2 text-sm">
                       {answered} / {totalQ} questions{challengesDone ? ` · ${challengesDone} défi${challengesDone > 1 ? "s" : ""} réalisé${challengesDone > 1 ? "s" : ""}` : ""}
                     </p>
+                    {score && score.rounds > 0 && (
+                      <p className="mt-1 text-sm text-muted">
+                        Devinettes : {couple!.partnerOneName} {score.bySlot[1].points}/{score.bySlot[1].max} · {couple!.partnerTwoName} {score.bySlot[2].points}/{score.bySlot[2].max}
+                      </p>
+                    )}
                     {cats.length > 0 && (
                       <div className="mt-2 flex flex-wrap gap-1.5">
                         {categories.filter((c) => cats.includes(c.id)).map((c) => <Badge key={c.id} tone="rose">{categoryById[c.id].shortName}</Badge>)}

@@ -1,6 +1,6 @@
 import type { SessionItem } from "@/lib/game/engine";
 import type {
-  Answer, AuthUser, ChallengeCompletion, Couple, Favorite, GameSession, JournalEntry, JournalInput,
+  Answer, AuthUser, ChallengeCompletion, Couple, Favorite, GameSession, Guess, JournalEntry, JournalInput,
   NewCouple, Profile, ProjectInput, RealtimeEvent, SessionBundle, SessionItemRow, SessionItemPatch, SessionSettings,
   SessionStatus, SharedProject, Visibility,
 } from "./types";
@@ -61,6 +61,11 @@ export interface Repository {
   saveAnswer(sessionItemId: string, content: string, visibility: Visibility): Promise<Answer>;
   setAnswerVisibility(answerId: string, visibility: Visibility): Promise<void>;
   deleteAnswer(answerId: string): Promise<void>;
+
+  // Guessing game (two phones). My own rows always; my partner's once the round is revealed.
+  listGuesses(sessionId: string): Promise<Guess[]>;
+  /** Saves (or changes, until the reveal) my sealed answer or guess for this question. */
+  saveGuess(sessionItemId: string, content: string): Promise<Guess>;
 
   // Favorites
   listFavorites(): Promise<Favorite[]>;

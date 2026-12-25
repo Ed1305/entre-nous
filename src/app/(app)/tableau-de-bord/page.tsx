@@ -12,6 +12,7 @@ import { Card, Eyebrow, Progress, SectionTitle } from "@/components/ui/card";
 import { CategoryIcon } from "@/components/ui/category-icon";
 import { ErrorState, Skeleton } from "@/components/ui/states";
 import { FavoriteButton } from "@/components/game/favorite-button";
+import { ScoreSummary } from "@/components/game/score-summary";
 import { formatDate, formatDay } from "@/lib/format";
 
 export default function DashboardPage() {
@@ -108,6 +109,20 @@ export default function DashboardPage() {
               ))}
         </div>
       </section>
+
+      {data && (
+        <section>
+          <SectionTitle eyebrow="Jeu des devinettes" title="Qui connaît le mieux l'autre ?" />
+          {data.guessScore.rounds ? (
+            <ScoreSummary score={data.guessScore} names={{ 1: couple!.partnerOneName, 2: couple!.partnerTwoName }} />
+          ) : (
+            <Card className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-sm text-muted">Lancez une partie : à chaque question, l&apos;un répond et l&apos;autre devine. Votre score apparaîtra ici.</p>
+              <Link href="/jouer" className={buttonClasses("soft", "sm")}>Jouer</Link>
+            </Card>
+          )}
+        </section>
+      )}
 
       <section>
         <SectionTitle eyebrow="Six univers" title="Catégories" action={<Link href="/categories" className="text-sm text-primary underline underline-offset-4">Tout voir</Link>} />
