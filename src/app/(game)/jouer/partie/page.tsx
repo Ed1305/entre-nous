@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowLeft, ArrowRight, Check, CircleCheck, EyeOff, Feather, Lock, MessageCircleQuestion, Pencil, SkipForward, Sparkles, Trophy, Users, X,
@@ -10,6 +10,7 @@ import { useLiveSession } from "@/lib/hooks/use-live-session";
 import { useData } from "@/lib/hooks/use-data";
 import { categoryById, challengeById, challengeCategoryLabels, questionById } from "@/content";
 import { MODE_LABELS, otherSlot } from "@/lib/game/engine";
+import { findLiveGame } from "@/lib/game/live-game";
 import { scoreGuesses, VERDICT_LABELS, VERDICT_POINTS, type Verdict } from "@/lib/game/guessing";
 import { ScoreSummary } from "@/components/game/score-summary";
 import type { Answer, Guess, SessionItemRow, Visibility } from "@/lib/data";
@@ -56,10 +57,21 @@ function Game() {
     setComposerOpen(false);
   }, [item?.id, item?.answeredAt]);
 
-  // Re-open a paused session.
+  // Re-open a paused session when I open it. If it gets paused while I'm in it (my partner
+  // started a newer two-phone game), follow them to that game.
+  const openedRef = useRef<string | null>(null);
   useEffect(() => {
-    if (session?.status === "paused") void repo.setSessionStatus(session.id, "active");
-  }, [repo, session?.status, session?.id]);
+    if (!session) return;
+    const firstLook = openedRef.current !== session.id;
+    openedRef.current = session.id;
+    if (session.status !== "paused") return;
+    if (firstLook) void repo.setSessionStatus(session.id, "active");
+    else
+      void repo.listSessions().then((list) => {
+        const live = findLiveGame(list);
+        if (live && live.id !== session.id) router.replace(`/jouer/partie?id=${live.id}`);
+      }).catch(() => {});
+  }, [repo, router, session]);
 
   const itemAnswers = useMemo(
     () => (item ? live.answers.filter((a) => a.sessionItemId === item.id) : []),

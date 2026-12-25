@@ -9,6 +9,7 @@ import { cn } from "@/lib/cn";
 import { Logo } from "./logo";
 import { ThemeToggle } from "./theme-toggle";
 import { DemoBanner } from "./demo-banner";
+import { PartnerGameWatcher } from "@/components/game/partner-game-watcher";
 import { MOBILE_PRIMARY, NAV_ITEMS } from "./nav-items";
 
 function initials(name: string) {
@@ -111,6 +112,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           </div>
         </header>
+        <PartnerGameWatcher />
 
         <main id="contenu" className="mx-auto max-w-6xl px-4 pb-32 pt-8 sm:px-6 lg:px-10 lg:pb-16">
           {children}
